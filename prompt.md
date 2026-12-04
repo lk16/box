@@ -1,4 +1,4 @@
-# Task: three fixes, one commit each
+# Task: four fixes, one commit each
 
 This file is the whole brief. Delete it in the last commit (see "Commits" below).
 
@@ -145,6 +145,70 @@ new floor.
 ## Fix 3
 
 <!-- Added from another session. Replace this section before running. -->
+
+## Fix 4: the daemon check runs, has a deadline, and reads Authentication
+
+### Why
+
+Every box command except `version` runs `project.RequireMatchingVersions` first
+(`internal/cli/cli.go`), which reads `sbx diagnose`'s JSON for the `Version match` check. Three
+things are wrong with it, and together they let `box run` hang on a broken host with nothing on
+screen:
+
+- **The check never runs.** `DiagnoseCommand` (`internal/project/checks.go`) is
+  `sbx diagnose -o json`, and sbx v0.55.0 rejects that with
+  `error: unknown shorthand flag: 'o' in -o` on stderr and nothing on stdout. `ParseVersionMismatch`
+  reads empty output as "no mismatch", so the check passes silently. On the host it missed a v0.54.0
+  daemon behind a v0.55.0 client. `sbx diagnose --json` is the form v0.55.0 accepts (`--format json`
+  also works).
+- **It has no deadline.** It goes through `Capture`, which waits forever. When sbx cannot get the
+  Docker login out of the OS keychain, its client blocks: on the host this was a locked
+  gnome-keyring `login` collection whose unlock prompt never appeared, and the daemon log said
+  `the OS keychain is locked; unlock your keyring and retry`. box stayed silent until someone
+  killed it. A healthy `sbx diagnose --json` takes about 1.3s.
+- **It ignores Authentication.** The report has an `Authentication` check (`pass` with message
+  `authenticated` on a healthy host). A logged-out or locked-out sbx is as sure a failure as a
+  version mismatch, and box already holds the report.
+
+box also runs on macOS, and sbx picks the keychain itself (Keychain on macOS, a Secret Service
+such as gnome-keyring on Linux). So box must not look at gnome-keyring, D-Bus or sbx's log files.
+The help text names the keychain in general, and the diagnose report is the only thing box reads.
+
+### What to build
+
+- `DiagnoseCommand` becomes `sbx diagnose --json`.
+- Run it through `Runner.Timed` (as `internal/session/branch.go` does) with a named constant of
+  20 seconds, next to `VersionMatchCheck` in `internal/config/names.go`, with a comment saying why.
+- **A report box cannot read stops the command.** If the run timed out, or stdout does not parse as
+  the diagnose JSON, return an error. Do not treat it as passing. A timeout gets a help text in
+  `internal/config/help.go`, in the style of `VersionMismatchHelp`, that says sbx did not answer
+  within the deadline, that it is usually waiting on the OS keychain for the Docker login (a locked
+  login keyring on Linux, a locked Keychain on macOS) or on a stuck daemon, and to unlock it, run
+  `sbx diagnose` to see which check fails, and try again. Output that does not parse gets its own
+  help text that includes the first line of sbx's stderr, if there is one. Judge by whether stdout
+  parses, not by the exit code alone, because diagnose may exit non-zero while still printing a
+  report, for example when the daemon is not running.
+- **Read `Authentication`** next to `Version match`. Put its name in a constant beside
+  `VersionMatchCheck`. A status of `pass` or `skip`, or no such check at all, is fine. Any other
+  status stops the command with a help text that quotes sbx's message for the check, as
+  `VersionMismatchHelp` does, and points at `sbx login` and at unlocking the OS keychain.
+- Keep the rule that a daemon which is not running is not an error in itself. sbx starts one when
+  it needs one. What stops now is a missing or unreadable report, not a down daemon.
+- One diagnose run serves both checks. Do not run sbx twice. Rename `RequireMatchingVersions` and
+  `ParseVersionMismatch` if they now check more than versions, and update `cli.go`'s comment.
+
+Tests (`internal/project/project_test.go`, beside the existing `ParseVersionMismatch` and
+`RequireMatchingVersions` tests): `DiagnoseCommand` is `sbx diagnose --json`. A timed-out run
+(`boxtest.Runner` answering with `system.NotRun`) and empty or non-JSON output each stop with their
+own help. `Authentication` with `pass`, `skip` and absent passes, and with `fail` stops and quotes
+the message. A mismatch still stops as today. `TestRequireMatchingVersionsAcceptsADiagnoseThatAnsweredNothing`
+asserts the old behaviour, so turn it into the opposite assertion rather than deleting it. Check that
+`boxtest.Runner.Timed` can answer the diagnose command, and extend it if it cannot.
+
+Docs: in `docs/goal.md`, beside the sbx-version bullet, say that the diagnose check stops on a
+report it cannot read, why (a check that cannot run must not look like one that passed), and why
+it has a deadline. Add rows to `docs/troubleshooting.md` for the timeout and the Authentication
+failure, next to the existing version-mismatch row.
 
 ## Commits
 
