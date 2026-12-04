@@ -27,7 +27,7 @@ what a run would end up with, showing `(unset)` where nothing was given.
 | `--kit REF` | `kit` | — (required) | `sbx` kit holding the sandbox's network policy. |
 | `--template REF` | `template` | unset | `sbx` template the sandbox's container image comes from. |
 | — | `required_mounts` | `{}` | Mounts the project needs, as name to description (see [Mounts](mounts.md)). |
-| — | `secret_hosts` | `{}` | Tokens the agent may use, as variable name to host (see [Secrets](secrets.md)). |
+| — | `secret_hosts` | `{}` | Tokens the agent may use, as variable name to host, or to an object of `host` and `header` (see [Secrets](secrets.md)). |
 | — | `mcp` | `[]` | MCP servers the sandbox may use, as a list of names (see [Read-only tools](mcp.md)). |
 | — | `repos` | `{}` | Other repositories this session works on (see [Groups](groups.md)). |
 | `--mount PATH` | — | none | Extra workspace, repeatable. Read-only; append `:rw` for read-write. |

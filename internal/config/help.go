@@ -37,8 +37,8 @@ box hands the agent a clone of this directory, and a repository with no commits 
 the agent can work from or branch off. Make at least one commit, then try again.`
 
 	SbxTooOldHelp = `this sbx is v%s, and box needs v%s or newer.
-The kits box writes use the spec layout that release introduced, which older ones reject. Upgrade
-sbx, then try again.`
+box names the header a secret's value is swapped into, which older releases have no flag for.
+Upgrade sbx, then try again.`
 
 	VersionMismatchHelp = `the sbx client and its daemon are different versions: %s.
 The daemon keeps running across an sbx upgrade, so the old one keeps answering until it is

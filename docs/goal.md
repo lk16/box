@@ -160,6 +160,13 @@ disagree about a timeout once.
   custom secret sent to it, so a project declaring either would get a secret that never arrives.
 - A value reaches sbx on stdin and lives in the sandbox as a placeholder sbx swaps in at its own
   proxy, so the real value never enters the sandbox and never appears on a command line.
+- A declared secret is a host, or an object naming that host and the one header sbx swaps the value
+  into. sbx swaps a placeholder only in the headers it was told to look at, and told nothing it uses
+  its own defaults, which cover `Authorization` and six others and no more. So an API reading its
+  key from a header of its own — SigNoz from `SIGNOZ-API-KEY` — gets the placeholder verbatim and
+  answers 401, with nothing on this side to say why. The header is passed on exactly as written,
+  since the swap matches a name the API chose rather than one box may normalise. The plain host
+  stays the whole of the common case, so every config written before this keeps working unchanged.
 - The sandbox scope reaches `sbx secret` as `--sandbox`, never as a positional argument. sbx 0.38
   deprecates the positional form, and dropping a secret throws its output away, so the day sbx
   removes it a token would outlive its sandbox without a word, scoped to a name box hands out again.
@@ -201,8 +208,9 @@ disagree about a timeout once.
   against.
 - `sbx`, `git` and `claude` are checked on `PATH` before anything else, since nothing box does works
   without them and a missing one would otherwise surface as whichever call reached it first.
-- The `sbx` on `PATH` must be 0.38.0 or newer, read from `sbx version` before a command creates or
-  writes anything, since the kits box writes use the spec layout that release introduced. A version
+- The `sbx` on `PATH` must be 0.55.0 or newer, read from `sbx version` before a command creates or
+  writes anything, since a declared secret may name the header its value is swapped into and
+  `--header` is the flag 0.55.0 was verified on. A version
   line box cannot read is left alone: it is no evidence of an old sbx, and stopping on it would
   break a working machine over a change in how `sbx` spells its release. The daemon check comes
   after it, since an old sbx need not print the diagnose JSON that check reads.

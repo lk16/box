@@ -13,6 +13,9 @@ import (
 // gitlab is the one declared secret the tests use, and the host its value may go to.
 var gitlab = config.Secret{Name: "GITLAB_TOKEN", Host: "gitlab.com"}
 
+// signoz is the declared secret that names the header sbx has to swap its value into.
+var signoz = config.Secret{Name: "SIGNOZ_API_KEY", Host: "signoz.example.com", Header: "SIGNOZ-API-KEY"}
+
 // writeSecretsFile writes a file of NAME=value lines beside the repository, and returns where it landed.
 func writeSecretsFile(t *testing.T, directory, contents string) string {
 	t.Helper()
@@ -41,6 +44,71 @@ func TestReadConfigFileKeepsSecretHostsAnObject(t *testing.T) {
 func TestADeclaredSecretNamesAVariableAndItsOneHost(t *testing.T) {
 	secrets, err := config.ToSecrets(raw(map[string]string{"GITLAB_TOKEN": "gitlab.com"}))
 	if err != nil || !slices.Equal(secrets, []config.Secret{gitlab}) {
+		t.Fatalf("read %v, %v", secrets, err)
+	}
+}
+
+func TestADeclaredSecretMayNameTheHeaderItsValueGoesIn(t *testing.T) {
+	declared := map[string]any{"SIGNOZ_API_KEY": map[string]string{"host": "signoz.example.com", "header": "SIGNOZ-API-KEY"}}
+	secrets, err := config.ToSecrets(raw(declared))
+	if err != nil || !slices.Equal(secrets, []config.Secret{signoz}) {
+		t.Fatalf("read %v, %v", secrets, err)
+	}
+}
+
+func TestADeclaredSecretObjectWithoutAHeaderLeavesSbxItsDefaults(t *testing.T) {
+	declared := map[string]any{"GITLAB_TOKEN": map[string]string{"host": "gitlab.com"}}
+	secrets, err := config.ToSecrets(raw(declared))
+	if err != nil || !slices.Equal(secrets, []config.Secret{gitlab}) {
+		t.Fatalf("read %v, %v", secrets, err)
+	}
+}
+
+func TestBothFormsOfADeclaredSecretMayAppearTogether(t *testing.T) {
+	declared := map[string]any{
+		"GITLAB_TOKEN":   "gitlab.com",
+		"SIGNOZ_API_KEY": map[string]string{"host": "signoz.example.com", "header": "SIGNOZ-API-KEY"},
+	}
+	secrets, err := config.ToSecrets(raw(declared))
+	if err != nil || !slices.Equal(secrets, []config.Secret{gitlab, signoz}) {
+		t.Fatalf("read %v, %v", secrets, err)
+	}
+}
+
+func TestADeclaredSecretObjectWithoutAHostIsRejected(t *testing.T) {
+	declared := map[string]any{"SIGNOZ_API_KEY": map[string]string{"header": "SIGNOZ-API-KEY"}}
+	_, err := config.ToSecrets(raw(declared))
+	wantError(t, err, "gives SIGNOZ_API_KEY no host")
+}
+
+func TestADeclaredSecretObjectWithAnUnknownKeyIsRejected(t *testing.T) {
+	declared := map[string]any{"SIGNOZ_API_KEY": map[string]string{"host": "signoz.example.com", "headers": "x"}}
+	_, err := config.ToSecrets(raw(declared))
+	wantError(t, err, "gives SIGNOZ_API_KEY unknown keys: headers")
+}
+
+func TestADeclaredSecretObjectWithANonStringValueIsRejected(t *testing.T) {
+	declared := map[string]any{"SIGNOZ_API_KEY": map[string]any{"host": "signoz.example.com", "header": 7}}
+	_, err := config.ToSecrets(raw(declared))
+	wantError(t, err, "gives SIGNOZ_API_KEY header a number")
+}
+
+func TestADeclaredSecretWithAnEmptyHeaderIsRejected(t *testing.T) {
+	declared := map[string]any{"SIGNOZ_API_KEY": map[string]string{"host": "signoz.example.com", "header": ""}}
+	_, err := config.ToSecrets(raw(declared))
+	wantError(t, err, "gives SIGNOZ_API_KEY an empty header")
+}
+
+func TestADeclaredSecretHeaderThatIsNoHTTPTokenIsRejected(t *testing.T) {
+	declared := map[string]any{"SIGNOZ_API_KEY": map[string]string{"host": "signoz.example.com", "header": "SIGNOZ API KEY"}}
+	_, err := config.ToSecrets(raw(declared))
+	wantError(t, err, "is not an HTTP header name")
+}
+
+func TestADeclaredSecretHeaderIsPassedOnExactlyAsItIsWritten(t *testing.T) {
+	declared := map[string]any{"SIGNOZ_API_KEY": map[string]string{"host": "signoz.example.com", "header": "SigNoz-Api_Key"}}
+	secrets, err := config.ToSecrets(raw(declared))
+	if err != nil || secrets[0].Header != "SigNoz-Api_Key" {
 		t.Fatalf("read %v, %v", secrets, err)
 	}
 }

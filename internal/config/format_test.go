@@ -131,6 +131,22 @@ func TestFormatNamesEachDeclaredSecretAndWhereItMayGo(t *testing.T) {
 	}
 }
 
+func TestFormatNamesTheHeaderADeclaredSecretAsksFor(t *testing.T) {
+	given := config.NewValues()
+	declared := map[string]any{
+		"GITLAB_TOKEN":   "gitlab.com",
+		"SIGNOZ_API_KEY": map[string]string{"host": "signoz.example.com", "header": "SIGNOZ-API-KEY"},
+	}
+	given.Raw[config.SecretHosts] = raw(declared)
+	rendered := config.Format(configFrom(t, given, t.TempDir()), secretPaths())
+	if !strings.Contains(rendered, "SIGNOZ_API_KEY->signoz.example.com (SIGNOZ-API-KEY)") {
+		t.Fatalf("the header is missing from:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "GITLAB_TOKEN->gitlab.com ") {
+		t.Fatalf("a secret with no header gained something:\n%s", rendered)
+	}
+}
+
 func TestFormatNamesEachMemberItsBranchAndItsPath(t *testing.T) {
 	built := fullConfig()
 	built.Repos = []config.Member{member}

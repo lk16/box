@@ -23,7 +23,7 @@ directory to `PATH` if it is not there yet:
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
-You also need `sbx` 0.38.0 or newer, `git` and the `claude` CLI on `PATH`, on Linux or macOS. box
+You also need `sbx` 0.55.0 or newer, `git` and the `claude` CLI on `PATH`, on Linux or macOS. box
 checks all of that before it does anything.
 
 To update, run `box self-update`. Every box command checks whether a newer release is published,

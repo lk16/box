@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/lk16/box/internal/fail"
@@ -13,6 +15,8 @@ import (
 type Secret struct {
 	Name string
 	Host string
+	// Header is the one header sbx puts the value in, or nothing to leave sbx its own defaults.
+	Header string
 }
 
 // SecretValue is one declared secret, and the value this machine holds for it.
@@ -24,11 +28,17 @@ type SecretValue struct {
 // environmentName is what a shell accepts as a variable name, which is what sbx puts the placeholder in.
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// headerName is an HTTP field name, the RFC 9110 token sbx takes for --header.
+var headerName = regexp.MustCompile("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
+
 // quotes are what docker --env-file would keep as part of a value, so box refuses the line instead.
 const quotes = "\"'"
 
-// ToSecret takes one declared secret, rejecting a name or host box could never send a value to.
-func ToSecret(name, host string) (Secret, error) {
+// secretKeys are the two fields the object form of a declared secret may hold, and the only ones box reads.
+var secretKeys = []string{SecretHostKey, SecretHeaderKey}
+
+// ToSecret takes one declared secret, rejecting a name, host or header box could never send a value to.
+func ToSecret(name, host, header string) (Secret, error) {
 	if !environmentName.MatchString(name) {
 		return Secret{}, fail.Errorf("%s name %s is not a valid environment variable name", SecretHosts, name)
 	}
@@ -42,7 +52,66 @@ func ToSecret(name, host string) (Secret, error) {
 	if host == SecretHost {
 		return Secret{}, fail.Errorf("%s cannot name %s, since the sbx proxy replaces any custom secret for it", SecretHosts, SecretHost)
 	}
-	return Secret{Name: name, Host: host}, nil
+	if header != "" && !headerName.MatchString(header) {
+		return Secret{}, fail.Errorf("%s gives %s a %s that is not an HTTP header name: %s", SecretHosts, name, SecretHeaderKey, header)
+	}
+	return Secret{Name: name, Host: host, Header: header}, nil
+}
+
+// secretText reads one field of a secret's object form, which sbx takes as it is spelled or not at all.
+func secretText(name string, declaration map[string]json.RawMessage, key string) (string, error) {
+	raw, given := declaration[key]
+	if !given {
+		return "", nil
+	}
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return "", fail.Errorf("%s gives %s %s %s, where text belongs", SecretHosts, name, key, typeName(raw))
+	}
+	return text, nil
+}
+
+// rejectUnknownSecretKeys refuses a declaration holding a field box would silently ignore.
+func rejectUnknownSecretKeys(name string, declaration map[string]json.RawMessage) error {
+	var unknown []string
+	for key := range declaration {
+		if !slices.Contains(secretKeys, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) == 0 {
+		return nil
+	}
+	sort.Strings(unknown)
+	return fail.Errorf("%s gives %s unknown keys: %s", SecretHosts, name, strings.Join(unknown, ", "))
+}
+
+// toDeclaredSecret reads one secret_hosts value, which is either the host itself or an object naming it.
+func toDeclaredSecret(name string, raw json.RawMessage) (Secret, error) {
+	declaration, isObject := asObject(raw)
+	// A host on its own leaves sbx the headers it swaps a secret into by default.
+	if !isObject {
+		host, err := asText(ConfigFile, SecretHosts+" "+name, raw)
+		if err != nil {
+			return Secret{}, err
+		}
+		return ToSecret(name, host, "")
+	}
+	if err := rejectUnknownSecretKeys(name, declaration); err != nil {
+		return Secret{}, err
+	}
+	host, err := secretText(name, declaration, SecretHostKey)
+	if err != nil {
+		return Secret{}, err
+	}
+	header, err := secretText(name, declaration, SecretHeaderKey)
+	if err != nil {
+		return Secret{}, err
+	}
+	if _, given := declaration[SecretHeaderKey]; given && header == "" {
+		return Secret{}, fail.Errorf("%s gives %s an empty %s, which names no header", SecretHosts, name, SecretHeaderKey)
+	}
+	return ToSecret(name, host, header)
 }
 
 // ToSecrets normalises the secret_hosts value into the variables the sandbox gets, and where each may go.
@@ -52,15 +121,11 @@ func ToSecrets(raw json.RawMessage) ([]Secret, error) {
 	}
 	object, ok := asObject(raw)
 	if !ok {
-		return nil, fail.Errorf("%s must be a JSON object of name to host", SecretHosts)
+		return nil, fail.Errorf("%s must be a JSON object of name to %s", SecretHosts, SecretShape)
 	}
-	declared, err := asPairs(ConfigFile, object)
-	if err != nil {
-		return nil, err
-	}
-	secrets := make([]Secret, 0, len(declared))
-	for _, pair := range declared {
-		secret, err := ToSecret(pair.Name, pair.Value)
+	secrets := make([]Secret, 0, len(object))
+	for _, name := range sortedKeys(object) {
+		secret, err := toDeclaredSecret(name, object[name])
 		if err != nil {
 			return nil, err
 		}

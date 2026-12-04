@@ -77,6 +77,13 @@ const (
 	MCP            = "mcp"
 )
 
+// What the object form of a secret_hosts value says: where the value may go, and in which header.
+const (
+	SecretHostKey   = "host"
+	SecretHeaderKey = "header"
+	SecretShape     = "a host, or an object of " + SecretHostKey + " and " + SecretHeaderKey
+)
+
 // What a group's config says about each member, which is the same on every machine.
 const (
 	MemberBranch = "branch"
@@ -116,8 +123,8 @@ const (
 // RequiredBinaries are what box shells out to, checked up front so a missing one is a message.
 var RequiredBinaries = []string{"sbx", "git", "claude"}
 
-// SbxMinimum is the sbx release box is written against, whose spec layout older ones reject.
-var SbxMinimum = []int{0, 38, 0}
+// SbxMinimum is the sbx release box is written against, whose kit format and flags older ones reject.
+var SbxMinimum = []int{0, 55, 0}
 
 // VersionMatchCheck is the sbx diagnose check comparing the CLI with the daemon it talks to.
 const VersionMatchCheck = "Version match"

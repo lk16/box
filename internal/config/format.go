@@ -26,7 +26,11 @@ func joined(values []string) string {
 
 // formatSecret names one declared secret and the host its value may go to, which is never the value.
 func formatSecret(secret Secret) string {
-	return secret.Name + "->" + secret.Host
+	rendered := secret.Name + "->" + secret.Host
+	if secret.Header != "" {
+		rendered += " (" + secret.Header + ")"
+	}
+	return rendered
 }
 
 // FormatOmitted names every server left out of one run, each with what asked for it to go.

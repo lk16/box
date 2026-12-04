@@ -41,6 +41,20 @@ func TestStoreSecretNamesTheSandboxTheHostAndTheVariable(t *testing.T) {
 	}
 }
 
+func TestStoreSecretNamesTheHeaderOnlyWhenTheSecretAsksForOne(t *testing.T) {
+	signoz := config.Secret{Name: "SIGNOZ_API_KEY", Host: "signoz.example.com", Header: "SIGNOZ-API-KEY"}
+	want := []string{
+		"sbx", "secret", "set-custom", "--sandbox", "demo-1",
+		"--host", "signoz.example.com", "--env", "SIGNOZ_API_KEY", "--header", "SIGNOZ-API-KEY",
+	}
+	if got := session.StoreCommand("demo-1", signoz); !slices.Equal(got, want) {
+		t.Fatalf("built %v", got)
+	}
+	if got := session.StoreCommand("demo-1", gitlab); slices.Contains(got, "--header") {
+		t.Fatalf("built %v", got)
+	}
+}
+
 func TestStoreSecretReportsAnSbxThatRefused(t *testing.T) {
 	run := newFixture(func([]string) system.Result { return system.Result{Code: 1} })
 	err := run.session.StoreSecret("demo-1", config.SecretValue{Secret: gitlab, Value: "x"})

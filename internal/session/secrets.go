@@ -28,12 +28,17 @@ func (s Session) DropSecrets(secrets []config.Secret, sandboxName string) {
 
 // StoreCommand assembles the sbx secret invocation, which takes the value on stdin, not as an argument.
 func StoreCommand(sandboxName string, secret config.Secret) []string {
-	return []string{
+	command := []string{
 		"sbx", "secret", "set-custom",
 		"--sandbox", sandboxName,
 		"--host", secret.Host,
 		"--env", secret.Name,
 	}
+	// Without --header sbx swaps the value into the headers its own defaults name, and no others.
+	if secret.Header != "" {
+		command = append(command, "--header", secret.Header)
+	}
+	return command
 }
 
 // StoreSecret hands one secret's value to sbx over stdin so it never lands in the shell history.

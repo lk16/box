@@ -7,7 +7,7 @@ which variable carries which token, and the one host it may be sent to:
 {
   "secret_hosts": {
     "GITLAB_TOKEN": "gitlab.com",
-    "SIGNOZ_API_KEY": "signoz.example.com"
+    "SIGNOZ_API_KEY": { "host": "signoz.example.com", "header": "SIGNOZ-API-KEY" }
   }
 }
 ```
@@ -15,6 +15,32 @@ which variable carries which token, and the one host it may be sent to:
 The sandbox sees a placeholder in each variable; `sbx` swaps the real value in on its way to that
 host and nowhere else, so the value never enters the sandbox. The kit has to allow the host as well,
 or the request is a 403 before any token is needed.
+
+## The header the value goes in
+
+`sbx` only swaps the placeholder for the real value in the headers it was told to look at. Told
+nothing, it uses its own `secret.custom.defaultHeaders` setting, which covers `Authorization`,
+`X-Api-Key`, `Api-Key`, `X-Auth-Token`, `Private-Token`, `X-Goog-Api-Key` and `DD-API-KEY`, and
+nothing else. GitLab and Sentry are in there, so a bare host is all they need.
+
+An API that reads its key from a header of its own is not: SigNoz wants `SIGNOZ-API-KEY`, and
+without naming it the placeholder reaches SigNoz unchanged and every authenticated call answers
+`401`. So a value may also be an object, where `host` is the host as before and `header` names the
+one header `sbx` swaps the value into:
+
+```json
+{ "host": "signoz.example.com", "header": "SIGNOZ-API-KEY" }
+```
+
+The header is passed on exactly as written, so spell it the way the API documents it. It has to be
+an HTTP header name, `host` is still required, and any other key in the object is an error naming
+the variable. Leaving `header` out is the same as writing the host on its own.
+
+A box older than this release has no object form at all: it refuses the config outright, saying
+the value is not text. So everyone working on a project whose config adopts the object form needs
+this box release or newer.
+
+## The values file
 
 The values live on your machine, in a file `BOX_SECRETS_FILE` points at:
 

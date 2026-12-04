@@ -180,7 +180,7 @@ func TestMainChecksTheSbxReleaseBeforeAnyCommand(t *testing.T) {
 	if code := run.cli.Main([]string{"gen"}, directory); code != 1 {
 		t.Fatalf("exited %d", code)
 	}
-	if !strings.Contains(run.console.Warned(), "v0.38.0 or newer") {
+	if !strings.Contains(run.console.Warned(), "v0.55.0 or newer") {
 		t.Fatalf("warned:\n%s", run.console.Warned())
 	}
 	// gen needs no settings at all, so it shows the check guards every command.
@@ -210,7 +210,7 @@ func TestMainChecksTheSbxVersionsBeforeAnyCommand(t *testing.T) {
 			return system.Result{Stdout: `{"checks": [{"name": "Version match", "status": "fail",
 				"message": "client v0.38.0, daemon v0.37.0"}]}`}
 		}
-		return system.Result{Stdout: "sbx version: v0.38.0 c022b146\n"}
+		return system.Result{Stdout: "sbx version: v0.55.0 c022b146\n"}
 	})
 	if code := run.cli.Main([]string{"gen"}, directory); code != 1 {
 		t.Fatalf("exited %d", code)

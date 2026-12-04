@@ -498,7 +498,7 @@ func TestParseSbxVersionReturnsNothingForALineHoldingNoRelease(t *testing.T) {
 
 func TestRequireSupportedSbxAcceptsTheReleaseBoxIsWrittenAgainst(t *testing.T) {
 	boxtest.StubBinaries(t)
-	runner := answering(t, project.SbxVersionCommand, "sbx version: v0.38.0 c022b146\n")
+	runner := answering(t, project.SbxVersionCommand, "sbx version: v0.55.0 c022b146\n")
 	if err := project.RequireSupportedSbx(runner); err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +506,7 @@ func TestRequireSupportedSbxAcceptsTheReleaseBoxIsWrittenAgainst(t *testing.T) {
 
 func TestRequireSupportedSbxAcceptsANewerRelease(t *testing.T) {
 	boxtest.StubBinaries(t)
-	runner := answering(t, project.SbxVersionCommand, "sbx version: v0.39.1 c022b146\n")
+	runner := answering(t, project.SbxVersionCommand, "sbx version: v0.56.1 c022b146\n")
 	if err := project.RequireSupportedSbx(runner); err != nil {
 		t.Fatal(err)
 	}
@@ -514,10 +514,10 @@ func TestRequireSupportedSbxAcceptsANewerRelease(t *testing.T) {
 
 func TestRequireSupportedSbxRefusesAnOlderRelease(t *testing.T) {
 	boxtest.StubBinaries(t)
-	runner := answering(t, project.SbxVersionCommand, "sbx version: v0.37.9 c022b146\n")
+	runner := answering(t, project.SbxVersionCommand, "sbx version: v0.54.9 c022b146\n")
 	err := project.RequireSupportedSbx(runner)
-	wantError(t, err, "this sbx is v0.37.9")
-	wantError(t, err, "v0.38.0 or newer")
+	wantError(t, err, "this sbx is v0.54.9")
+	wantError(t, err, "v0.55.0 or newer")
 }
 
 func TestRequireSupportedSbxRefusesAReleaseOlderInItsFirstNumber(t *testing.T) {
