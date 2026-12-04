@@ -11,11 +11,10 @@ Run box gen to write a starter one, then name a model in it.`
 
 	KitHelp = `kit is not set, so the sandbox would run without a network policy.
 Point it at a kit directory holding a spec.yaml in ` + ConfigFile + ` or with --kit; box gen writes a
-starter one at ` + KitSpecFile + ` and points kit at it.`
+starter one under ` + BoxDir + `/, named after the project, and points kit at it.`
 
 	KitFileHelp = `kit names a file, and sbx reads anything that is not a directory as a zip
-artifact. Point it at the directory holding spec.yaml, e.g. ` + KitDir + ` rather than
-` + KitSpecFile + `.`
+artifact. Point it at the directory holding the spec.yaml rather than at the spec itself.`
 
 	ModelHelp = `model is not set, so the sandbox's own Claude version would pick the model.
 That version need not match the one on this host. Name the model in ` + ConfigFile + ` or with --model.`
@@ -37,8 +36,8 @@ box hands the agent a clone of this directory, and a repository with no commits 
 the agent can work from or branch off. Make at least one commit, then try again.`
 
 	SbxTooOldHelp = `this sbx is v%s, and box needs v%s or newer.
-box names the header a secret's value is swapped into, which older releases have no flag for.
-Upgrade sbx, then try again.`
+box writes a v3 kit, which older releases cannot read, and names the header a secret's value is
+swapped into, which they have no flag for. Upgrade sbx, then try again.`
 
 	VersionMismatchHelp = `the sbx client and its daemon are different versions: %s.
 The daemon keeps running across an sbx upgrade, so the old one keeps answering until it is

@@ -219,10 +219,17 @@ disagree about a timeout once.
 
 ### box gen
 
-- `box gen` writes a starter kit at `.box/kit/spec.yaml` and points `kit` at it, since a
-  hand-written network policy is the biggest step in setting box up and "the agent's own API calls
-  and nothing else" is where most projects start. It says in the file that it is a starting point,
-  and holds only the few fields box is sure of, because the schema is sbx's and can drift.
+- `box gen` writes a starter kit at `.box/<base name>-network-policy/spec.yaml` and points `kit` at
+  it, since a hand-written network policy is the biggest step in setting box up and "the agent's own
+  API calls and nothing else" is where most projects start. It says in the file that it is a
+  starting point, and holds only the few fields box is sure of, because the schema is sbx's and can
+  drift. It is a v3 kit: since sbx 0.54 the built-in `claude` kit is v3, and sbx refuses to compose
+  a v3 kit with a v1 or v2 mixin, so a v2 starter fails at create. v3 has no `name` field — sbx
+  names a kit after its directory — which is why the directory carries the project's base name
+  rather than being `kit`: a group passes its members' kits alongside its own, and two kits both at
+  `.box/kit` are one duplicate name.
+- The starter kit is written only where gen also wrote the config. gen never rewrites a `kit` that
+  is already set, so a kit directory written beside a kept config would be one nothing points at.
 - `box gen` never changes a value that is already there, so re-running it cannot lose a config or
   a path someone filled in. It adds declared mount names the file is missing, as placeholders it
   warns about, which is how a machine picks up a mount declared after it was set up; a group's

@@ -10,19 +10,19 @@ import (
 )
 
 // StarterConfig is what box gen writes for one project: today's settings, so an older box runs it.
-func StarterConfig() map[string]any {
+func StarterConfig(baseName string) map[string]any {
 	starter := map[string]any{}
 	for _, key := range append(slices.Clone(config.SettingKeys), config.RequiredMounts) {
 		starter[key] = defaultValue(key)
 	}
 	// gen writes the kit it also writes, so model is the only setting left to fill in.
-	starter["kit"] = config.KitDir
+	starter["kit"] = config.KitDir(baseName)
 	return starter
 }
 
 // GroupConfig is the starter plus the keys only a group has anything to say for.
-func GroupConfig() map[string]any {
-	group := StarterConfig()
+func GroupConfig(baseName string) map[string]any {
+	group := StarterConfig(baseName)
 	for _, key := range config.GroupSettings {
 		group[key] = defaultValue(key)
 	}

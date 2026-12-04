@@ -1,7 +1,7 @@
 # syntax=docker/sandbox-kit:3
 # box's own kit, not a template: it is built around this repository's mounted Go toolchain, so a
 # project that copies it gets a sandbox where every dependency download 403s. `box gen` writes a
-# starter policy at .box/kit/spec.yaml -- begin there instead.
+# starter policy at .box/<project>-network-policy/spec.yaml -- begin there instead.
 schemaVersion: "3"
 kind: mixin
 # v3 has no name field: a kit is named by the reference it is used by.

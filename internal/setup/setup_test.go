@@ -58,6 +58,16 @@ func generate(t *testing.T, directory string) *fixture {
 	return run
 }
 
+// kitDir is where gen writes a directory's starter kit, named after the directory itself.
+func kitDir(directory string) string {
+	return config.KitDir(config.DefaultBaseName(config.Resolve(directory)))
+}
+
+// kitSpec is the spec inside that kit directory, which is the file gen writes.
+func kitSpec(directory string) string {
+	return config.KitSpecFile(config.DefaultBaseName(config.Resolve(directory)))
+}
+
 // readJSON reads a file box gen wrote back as name to text.
 func readJSON(t *testing.T, path string) map[string]any {
 	t.Helper()
@@ -82,7 +92,7 @@ func TestGenWritesBothFiles(t *testing.T) {
 	directory := t.TempDir()
 	generate(t, directory)
 	written := readJSON(t, filepath.Join(directory, config.ConfigFile))
-	if written["kit"] != config.KitDir || written["memory"] != "4g" {
+	if written["kit"] != kitDir(directory) || written["memory"] != "4g" {
 		t.Fatalf("the config reads %v", written)
 	}
 	if mounts := readJSON(t, filepath.Join(directory, config.MountsFile)); len(mounts) != 0 {
@@ -97,22 +107,22 @@ func TestGenWritesAConfigBoxCanReadBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read.Setting("kit") != config.KitDir {
+	if read.Setting("kit") != kitDir(directory) {
 		t.Fatalf("the kit reads %q", read.Setting("kit"))
 	}
 }
 
 func TestTheStarterConfigHoldsNothingOnlyAGroupNeeds(t *testing.T) {
 	for _, key := range config.GroupSettings {
-		if _, held := setup.StarterConfig()[key]; held {
+		if _, held := setup.StarterConfig("demo")[key]; held {
 			t.Errorf("the starter holds %s", key)
 		}
 	}
 }
 
 func TestTheGroupStarterIsTheStarterPlusWhatOnlyAGroupNeeds(t *testing.T) {
-	group := setup.GroupConfig()
-	for key, value := range setup.StarterConfig() {
+	group := setup.GroupConfig("demo")
+	for key, value := range setup.StarterConfig("demo") {
 		if held, ok := group[key]; !ok || encoded(t, held) != encoded(t, value) {
 			t.Errorf("the group starter gives %s %v", key, held)
 		}
@@ -137,7 +147,7 @@ func encoded(t *testing.T, value any) string {
 
 func TestGenWritesAGroupConfigBoxCanReadBack(t *testing.T) {
 	directory := t.TempDir()
-	boxtest.WriteFile(t, filepath.Join(directory, config.ConfigFile), encoded(t, setup.GroupConfig()))
+	boxtest.WriteFile(t, filepath.Join(directory, config.ConfigFile), encoded(t, setup.GroupConfig("demo")))
 	read, err := config.ReadConfigFile(filepath.Join(directory, config.ConfigFile))
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +160,7 @@ func TestGenWritesAGroupConfigBoxCanReadBack(t *testing.T) {
 func TestGenWritesAStarterKit(t *testing.T) {
 	directory := t.TempDir()
 	generate(t, directory)
-	contents, err := os.ReadFile(filepath.Join(directory, config.KitSpecFile))
+	contents, err := os.ReadFile(filepath.Join(directory, kitSpec(directory)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,16 +170,40 @@ func TestGenWritesAStarterKit(t *testing.T) {
 	}
 }
 
-func TestTheStarterKitIsNamedAfterTheProject(t *testing.T) {
-	if !strings.Contains(setup.BuildKitSpec("my-repo"), "name: my-repo-network-policy") {
-		t.Fatal("the kit is not named after the project")
+func TestTheStarterKitCarriesTheProjectsNameInItsDisplayName(t *testing.T) {
+	if !strings.Contains(setup.BuildKitSpec("my-repo"), "displayName: my-repo network policy") {
+		t.Fatal("the kit does not carry the project's name")
 	}
 }
 
-func TestTheStarterKitUsesTheV2BlockNames(t *testing.T) {
+func TestTheStarterKitIsAV3Mixin(t *testing.T) {
 	spec := setup.BuildKitSpec("demo")
-	// sbx v0.38.0 renamed caps to permissions, and its strict loader rejects the old name.
-	if !strings.Contains(spec, "permissions:") || strings.Contains(spec, "caps:") {
+	lines := strings.Split(spec, "\n")
+	// v3 is a BuildKit frontend, and the syntax line only counts as the file's first line.
+	if lines[0] != "# syntax=docker/sandbox-kit:3" {
+		t.Fatalf("the kit starts with %q", lines[0])
+	}
+	if !strings.Contains(spec, `schemaVersion: "3"`) {
+		t.Fatalf("the kit reads:\n%s", spec)
+	}
+	// v3 names a kit by the reference it is used by, and its strict loader rejects a name field.
+	for _, line := range lines {
+		if strings.HasPrefix(line, "name:") {
+			t.Fatalf("the kit still has a name field:\n%s", spec)
+		}
+	}
+}
+
+func TestTheStarterKitAllowsTheAgentsOwnAPICallsAndNothingElse(t *testing.T) {
+	spec := setup.BuildKitSpec("demo")
+	if !strings.Contains(spec, "com.docker.sandbox/network-policy@2") {
+		t.Fatalf("the kit reads:\n%s", spec)
+	}
+	if strings.Count(spec, ":443") != 1 || !strings.Contains(spec, "- api.anthropic.com:443") {
+		t.Fatalf("the kit reads:\n%s", spec)
+	}
+	// The starter has no lifecycle entry of its own, so it names no capability but the policy.
+	if strings.Contains(spec, "lifecycle@1") {
 		t.Fatalf("the kit reads:\n%s", spec)
 	}
 }
@@ -187,14 +221,42 @@ func TestGenPointsTheKitSettingAtTheKitItWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if read.Setting("kit") != kitDir(directory) {
+		t.Fatalf("the kit setting points at %q, want %q", read.Setting("kit"), kitDir(directory))
+	}
 	if info, err := os.Stat(filepath.Join(directory, read.Setting("kit"))); err != nil || !info.IsDir() {
 		t.Fatalf("the kit setting points at %q", read.Setting("kit"))
 	}
 }
 
+func TestGenNamesTheKitDirectoryAfterTheProject(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "billing-api")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	generate(t, directory)
+	// A group passes its members' kits alongside its own, and sbx names a kit after its directory.
+	if _, err := os.Stat(filepath.Join(directory, ".box/billing-api-network-policy/spec.yaml")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGenWritesNoKitWhereAConfigAlreadyNamesOne(t *testing.T) {
+	directory := t.TempDir()
+	writeConfig(t, directory, `{"kit": "registry/kit"}`)
+	run := generate(t, directory)
+	// gen does not rewrite a kept config, so a kit it wrote now would be one nothing points at.
+	if _, err := os.Stat(filepath.Join(directory, kitDir(directory))); err == nil {
+		t.Fatalf("gen wrote %s, which the config does not name", kitDir(directory))
+	}
+	if !strings.Contains(run.console.Printed(), "skipped "+kitSpec(directory)) {
+		t.Fatalf("gen said:\n%s", run.console.Printed())
+	}
+}
+
 func TestGenKeepsAKitTheProjectAlreadyHas(t *testing.T) {
 	directory := t.TempDir()
-	spec := filepath.Join(directory, config.KitSpecFile)
+	spec := filepath.Join(directory, kitSpec(directory))
 	boxtest.WriteFile(t, spec, "kind: mixin\n")
 	generate(t, directory)
 	contents, _ := os.ReadFile(spec)
@@ -207,7 +269,7 @@ func TestGenSaysWhatItWroteAndWhatItKept(t *testing.T) {
 	directory := t.TempDir()
 	generate(t, directory)
 	run := generate(t, directory)
-	if !strings.Contains(run.console.Printed(), "kept    "+config.KitSpecFile) {
+	if !strings.Contains(run.console.Printed(), "kept    "+config.ConfigFile) {
 		t.Fatalf("gen said:\n%s", run.console.Printed())
 	}
 }
@@ -525,14 +587,14 @@ func TestTheStarterConfigIsEveryDefaultButTheKitGenWrites(t *testing.T) {
 			want = append(want, key)
 		}
 	}
-	starter := setup.StarterConfig()
+	starter := setup.StarterConfig("demo")
 	if held := slices.Sorted(maps.Keys(starter)); !slices.Equal(held, slices.Sorted(slices.Values(want))) {
 		t.Fatalf("the starter holds %v, want %v", held, want)
 	}
 	for _, key := range want {
 		// The kit is the one value gen fills in, since gen also writes the kit it points at.
 		if key == "kit" {
-			if starter[key] != config.KitDir {
+			if starter[key] != config.KitDir("demo") {
 				t.Fatalf("the starter gives kit %v", starter[key])
 			}
 			continue

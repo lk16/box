@@ -14,10 +14,19 @@ const (
 
 	GitignoreFile = ".gitignore"
 
-	// KitDir holds the sandbox's network policy, which sbx reads from the directory holding a spec.
-	KitDir      = BoxDir + "/kit"
-	KitSpecFile = KitDir + "/spec.yaml"
+	// KitSuffix is what a project's own kit directory is called, after the project itself.
+	KitSuffix = "-network-policy"
 )
+
+// KitDir holds the sandbox's network policy, named after the project so no two kits of one sandbox collide.
+func KitDir(baseName string) string {
+	return BoxDir + "/" + baseName + KitSuffix
+}
+
+// KitSpecFile is the spec sbx reads a kit from, which is why a kit is a directory and not a file.
+func KitSpecFile(baseName string) string {
+	return KitDir(baseName) + "/spec.yaml"
+}
 
 // MissingHere is what box config shows for a member the repos file answers with a null.
 const MissingHere = "not on this machine"

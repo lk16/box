@@ -21,7 +21,7 @@ The refusals you are most likely to meet, and what to do about each:
 | `has no branch <name> on origin` | set the member's `branch` to one `origin` really has |
 | `not ignored by git` | add that file to `.gitignore`; it holds paths that exist only on your machine, and `box gen` writes the lines |
 | `these commands are not on PATH` | install `sbx`, `git` and the `claude` CLI |
-| `this sbx is v… and box needs` | upgrade `sbx`; box names the header a secret goes in, which 0.55.0 introduced |
+| `this sbx is v… and box needs` | upgrade `sbx`; box writes a v3 kit and names the header a secret goes in, neither of which releases before 0.55.0 take |
 | `the sbx client and its daemon are different versions` | run `sbx daemon restart`; the daemon keeps running across an upgrade |
 | `has uncommitted changes -- not removing it` | the sandbox was kept on purpose: recover with the `sbx exec` and `sbx cp` lines box printed, then `sbx rm --force <name>` |
 | `this is a checkout rather than an install` | `box self-update` only replaces a `go install` copy; update a checkout with git |

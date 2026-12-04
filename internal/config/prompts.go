@@ -80,17 +80,20 @@ that wipe.
 Add :rw only where the description asks for write access. Change nothing else.`
 
 // StarterKitSpec is the network policy box gen writes, named after the project it belongs to.
-const StarterKitSpec = `# A starting point rather than a finished policy: the agent's own API calls,
-# and nothing else. Add a host for every dependency the project's checks fetch, or mount a warmed
-# cache and keep them offline. Whatever is missing here is a 403 in the sandbox, not a bug.
-schemaVersion: "2"
+const StarterKitSpec = `# syntax=docker/sandbox-kit:3
+# A starting point rather than a finished policy: the agent's own API calls, and nothing else. Add
+# a host for every dependency the project's checks fetch, or mount a warmed cache and keep them
+# offline. Whatever is missing here is a 403 in the sandbox, not a bug.
+schemaVersion: "3"
 kind: mixin
-name: %s-network-policy
+# v3 has no name field: a kit is named by the reference it is used by.
 displayName: %s network policy
 description: The agent's own API calls and nothing else
 
-permissions:
-  network:
-    allow:
-      - api.anthropic.com:443
+capabilities:
+  - type: com.docker.sandbox/network-policy@2
+    config:
+      runtime:
+        allow:
+          - api.anthropic.com:443
 `

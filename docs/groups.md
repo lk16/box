@@ -90,6 +90,12 @@ every member.
 
 Mounts reach the sandbox in that order: the group's, then each member's, then any `--mount` flags.
 
+Every kit needs a directory name of its own. `sbx` names a kit after the directory holding its
+`spec.yaml`, and a group hands it the group's kit and each member's at once, so two of them called
+`kit` are refused as a duplicate name. That is why `box gen` writes the starter kit to
+`.box/<project>-network-policy/` rather than `.box/kit/`: one kit per repository, named after the
+repository.
+
 ## What comes back
 
 On exit each member's committed work comes back the way the main repository's does: onto a branch a

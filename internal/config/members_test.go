@@ -280,11 +280,12 @@ func TestAMountAMemberNeverDeclaredNamesTheMember(t *testing.T) {
 
 func TestAMembersKitIsResolvedAgainstTheMember(t *testing.T) {
 	directory := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(directory, "billing-api", config.KitDir), 0o755); err != nil {
+	kit := config.KitDir("billing-api")
+	if err := os.MkdirAll(filepath.Join(directory, "billing-api", kit), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	settings, err := memberSettings(t, directory, map[string]any{"kit": config.KitDir})
-	want := filepath.Join(config.Resolve(filepath.Join(directory, "billing-api")), config.KitDir)
+	settings, err := memberSettings(t, directory, map[string]any{"kit": kit})
+	want := filepath.Join(config.Resolve(filepath.Join(directory, "billing-api")), kit)
 	if err != nil || settings.Kit != want {
 		t.Fatalf("kit is %q, want %q (%v)", settings.Kit, want, err)
 	}

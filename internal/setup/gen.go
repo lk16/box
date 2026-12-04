@@ -18,7 +18,8 @@ type Setup struct {
 
 // Generate writes a starter .box directory, adding what is missing and keeping what is filled in.
 func (s Setup) Generate(workingDirectory string) (int, error) {
-	starter, answered := s.chooseStarterConfig(workingDirectory)
+	baseName := config.DefaultBaseName(config.Resolve(workingDirectory))
+	starter, answered := s.chooseStarterConfig(workingDirectory, baseName)
 	if !answered {
 		s.Deps.Console.Warn("box: nothing was answered, so nothing was written.")
 		return 1, nil
@@ -26,10 +27,12 @@ func (s Setup) Generate(workingDirectory string) (int, error) {
 	if err := os.MkdirAll(filepath.Join(workingDirectory, config.BoxDir), 0o755); err != nil {
 		return 1, err
 	}
-	if err := s.writeStarterConfig(filepath.Join(workingDirectory, config.ConfigFile), starter); err != nil {
+	path := filepath.Join(workingDirectory, config.ConfigFile)
+	keptConfig := config.IsFile(path)
+	if err := s.writeStarterConfig(path, starter, keptConfig); err != nil {
 		return 1, err
 	}
-	if err := s.writeStarterKit(workingDirectory); err != nil {
+	if err := s.writeStarterKit(workingDirectory, baseName, keptConfig); err != nil {
 		return 1, err
 	}
 	if err := s.writeMounts(workingDirectory); err != nil {
@@ -48,16 +51,16 @@ func (s Setup) Generate(workingDirectory string) (int, error) {
 }
 
 // chooseStarterConfig picks the defaults box gen writes, asking only where there is someone to answer.
-func (s Setup) chooseStarterConfig(workingDirectory string) (map[string]any, bool) {
+func (s Setup) chooseStarterConfig(workingDirectory, baseName string) (map[string]any, bool) {
 	// A config that is already there is kept whatever the answer would be, so nobody is asked.
 	if config.IsFile(filepath.Join(workingDirectory, config.ConfigFile)) || !s.Deps.Ask.Interactive() {
-		return StarterConfig(), true
+		return StarterConfig(baseName), true
 	}
-	return s.askWhatThisIsFor()
+	return s.askWhatThisIsFor(baseName)
 }
 
 // askWhatThisIsFor asks which defaults to write until the answer is one of the two, or input ends.
-func (s Setup) askWhatThisIsFor() (map[string]any, bool) {
+func (s Setup) askWhatThisIsFor(baseName string) (map[string]any, bool) {
 	for {
 		answer, asked := s.Deps.Ask.Ask(config.GroupQuestion)
 		if !asked {
@@ -65,28 +68,33 @@ func (s Setup) askWhatThisIsFor() (map[string]any, bool) {
 		}
 		switch strings.TrimSpace(answer) {
 		case "", "1":
-			return StarterConfig(), true
+			return StarterConfig(baseName), true
 		case "2":
-			return GroupConfig(), true
+			return GroupConfig(baseName), true
 		}
 	}
 }
 
 // writeStarterConfig writes every setting at its default, unless the project already has a config.
-func (s Setup) writeStarterConfig(path string, starter map[string]any) error {
-	return s.write(path, config.ConfigFile, asFile(starter), config.IsFile(path))
+func (s Setup) writeStarterConfig(path string, starter map[string]any, kept bool) error {
+	return s.write(path, config.ConfigFile, asFile(starter), kept)
 }
 
-// writeStarterKit writes a policy allowing the agent's own API calls, unless the project has one.
-func (s Setup) writeStarterKit(workingDirectory string) error {
-	path := filepath.Join(workingDirectory, config.KitSpecFile)
-	spec := BuildKitSpec(config.DefaultBaseName(config.Resolve(workingDirectory)))
-	return s.write(path, config.KitSpecFile, []byte(spec), config.IsFile(path))
+// writeStarterKit writes a policy allowing the agent's own API calls, only where gen wrote the config.
+func (s Setup) writeStarterKit(workingDirectory, baseName string, keptConfig bool) error {
+	name := config.KitSpecFile(baseName)
+	path := filepath.Join(workingDirectory, name)
+	// A kept config points kit wherever it already did, so a kit written here is one nothing names.
+	if keptConfig {
+		s.Deps.Console.Print("skipped %s, since %s already names a kit", name, config.ConfigFile)
+		return nil
+	}
+	return s.write(path, name, []byte(BuildKitSpec(baseName)), config.IsFile(path))
 }
 
 // BuildKitSpec renders the starter network policy, named after the project it belongs to.
 func BuildKitSpec(baseName string) string {
-	return fmt.Sprintf(config.StarterKitSpec, baseName, baseName)
+	return fmt.Sprintf(config.StarterKitSpec, baseName)
 }
 
 // writeMounts adds a placeholder for every declared mount the file leaves unanswered.

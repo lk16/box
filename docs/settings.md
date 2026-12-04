@@ -45,8 +45,10 @@ would leave the choice to the sandbox's own Claude install, which is not this ho
 errors rather than guesses.
 
 `kit` points at the directory holding a `spec.yaml`, not at the file inside it. `box gen` writes a
-starter policy at `.box/kit/spec.yaml`, allowing the agent's own API calls and nothing else, and
-points `kit` at it, so `model` is the only setting left to fill in. Widen the allowlist for whatever
+starter policy at `.box/<project>-network-policy/spec.yaml`, named after the directory box runs in,
+allowing the agent's own API calls and nothing else, and points `kit` at it, so `model` is the only
+setting left to fill in. The directory carries the project's name because `sbx` names a kit after
+it, and a [group](groups.md) hands `sbx` its members' kits alongside its own. Widen the allowlist for whatever
 the project's checks fetch, or point `kit` at a policy you keep elsewhere. box's own kit lives in
 `.sbx/kit`, which is sbx's convention.
 
