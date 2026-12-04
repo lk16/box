@@ -23,6 +23,9 @@ The refusals you are most likely to meet, and what to do about each:
 | `these commands are not on PATH` | install `sbx`, `git` and the `claude` CLI |
 | `this sbx is v… and box needs` | upgrade `sbx`; box writes a v3 kit and names the header a secret goes in, neither of which releases before 0.55.0 take |
 | `the sbx client and its daemon are different versions` | run `sbx daemon restart`; the daemon keeps running across an upgrade |
+| `sbx diagnose did not answer within 20 seconds` | unlock the OS keychain `sbx` reads the Docker login from — a locked login keyring on Linux, a locked Keychain on macOS — then run `sbx diagnose` to see which check fails |
+| `sbx diagnose printed no report box can read` | run `sbx diagnose` yourself: box stops rather than treat a check that could not run as one that passed |
+| `sbx is not authenticated` | run `sbx login`, and unlock the OS keychain if it is locked |
 | `has uncommitted changes -- not removing it` | the sandbox was kept on purpose: recover with the `sbx exec` and `sbx cp` lines box printed, then `sbx rm --force <name>` |
 | `this is a checkout rather than an install` | `box self-update` only replaces a `go install` copy; update a checkout with git |
 | `go is not on PATH` | box installs itself with `go install`, so updating needs Go |

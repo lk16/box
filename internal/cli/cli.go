@@ -49,11 +49,11 @@ func (c CLI) dispatch(arguments Arguments, workingDirectory string) (int, error)
 	if arguments.Command == "version" {
 		return c.printVersion(arguments)
 	}
-	// An sbx too old to run comes first: it need not have the diagnose output the next check reads.
+	// An sbx too old to run comes first: it need not print the diagnose report the next check reads.
 	if err := project.RequireSupportedSbx(c.Deps.Run); err != nil {
 		return 1, err
 	}
-	if err := project.RequireMatchingVersions(c.Deps.Run); err != nil {
+	if err := project.RequireHealthySbx(c.Deps.Run); err != nil {
 		return 1, err
 	}
 	if slices.Contains(config.SetupCommands, arguments.Command) {

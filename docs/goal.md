@@ -210,10 +210,25 @@ disagree about a timeout once.
   without them and a missing one would otherwise surface as whichever call reached it first.
 - The `sbx` on `PATH` must be 0.55.0 or newer, read from `sbx version` before a command creates or
   writes anything, since a declared secret may name the header its value is swapped into and
-  `--header` is the flag 0.55.0 was verified on. A version
+  `--header` is the flag 0.55.0 was verified on, and because the kits box writes are v3. A version
   line box cannot read is left alone: it is no evidence of an old sbx, and stopping on it would
-  break a working machine over a change in how `sbx` spells its release. The daemon check comes
+  break a working machine over a change in how `sbx` spells its release. The diagnose check comes
   after it, since an old sbx need not print the diagnose JSON that check reads.
+- One `sbx diagnose --json` serves every check box reads from it, and what it cannot read stops the
+  command. A report box cannot parse is no evidence that anything passed, and reading empty output
+  as "no mismatch" is exactly how the check sat there doing nothing while a v0.54.0 daemon answered
+  a v0.55.0 client. The exit code does not decide it, since diagnose prints a report and exits
+  non-zero when the daemon is down, which is no error in itself: `sbx` starts a daemon when it
+  needs one.
+- That one call has a deadline, because `sbx` reads the Docker login from the OS keychain and a
+  locked one never answers — a `box run` that hangs with nothing on screen. 20 seconds is far more
+  than the second a healthy diagnose takes, so only a client that is really stuck reaches it. box
+  names the keychain in general and reads nothing but the report: `sbx` picks the keychain itself,
+  so gnome-keyring, D-Bus and sbx's own log files are none of box's business on either platform.
+- The report's `Authentication` check stops the command the way a version mismatch does, quoting
+  what `sbx` said. A logged-out or locked-out `sbx` creates no sandbox, and box is already holding
+  the answer. A check that passed, one that was skipped and one the report does not hold are all
+  fine, since box reads a report `sbx` owns and may rename or drop a check of its own.
 - A project with no `.box/config.json` at all is an error naming `box gen`, before any setting is
   mentioned. "kit is not set" answers the wrong question for someone who has not set box up yet.
 

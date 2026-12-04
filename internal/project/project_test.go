@@ -3,8 +3,10 @@ package project_test
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lk16/box/internal/boxtest"
 	"github.com/lk16/box/internal/config"
@@ -464,6 +466,17 @@ func versionCheck(status, message string) map[string]string {
 	return map[string]string{"name": config.VersionMatchCheck, "status": status, "message": message}
 }
 
+// authenticationCheck builds the diagnose check saying whether sbx has a login to work with.
+func authenticationCheck(status, message string) map[string]string {
+	return map[string]string{"name": config.AuthenticationCheck, "status": status, "message": message}
+}
+
+// healthy is the report a working host prints: its versions agree and sbx is logged in.
+func healthy(t *testing.T) string {
+	t.Helper()
+	return diagnoseReport(t, versionCheck("pass", "v0.55.0"), authenticationCheck("pass", "authenticated"))
+}
+
 // answering builds a runner that answers one command with canned output and refuses any other.
 func answering(t *testing.T, expected []string, stdout string) *boxtest.Runner {
 	t.Helper()
@@ -579,37 +592,145 @@ func TestParseVersionMismatchIsQuietOnOutputThatIsNotDiagnoseJSON(t *testing.T) 
 	}
 }
 
-func TestRequireMatchingVersionsAcceptsAgreeingVersions(t *testing.T) {
+func TestDiagnoseCommandAsksForTheJSONSbxAccepts(t *testing.T) {
+	// sbx v0.55.0 answers -o json with "unknown shorthand flag" on stderr and nothing on stdout.
+	if got := strings.Join(project.DiagnoseCommand, " "); got != "sbx diagnose --json" {
+		t.Fatalf("box runs %q", got)
+	}
+}
+
+func TestRequireHealthySbxAcceptsAgreeingVersions(t *testing.T) {
 	boxtest.StubBinaries(t)
-	runner := answering(t, project.DiagnoseCommand, diagnoseReport(t, versionCheck("pass", "v0.38.0")))
-	if err := project.RequireMatchingVersions(runner); err != nil {
+	runner := answering(t, project.DiagnoseCommand, healthy(t))
+	if err := project.RequireHealthySbx(runner); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestRequireMatchingVersionsRefusesADaemonFromAnotherRelease(t *testing.T) {
+func TestRequireHealthySbxGivesTheDiagnoseADeadline(t *testing.T) {
 	boxtest.StubBinaries(t)
-	report := diagnoseReport(t, versionCheck("fail", "client v0.38.0, daemon v0.37.0"))
-	err := project.RequireMatchingVersions(answering(t, project.DiagnoseCommand, report))
-	wantError(t, err, "daemon v0.37.0")
+	runner := answering(t, project.DiagnoseCommand, healthy(t))
+	if err := project.RequireHealthySbx(runner); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(runner.Waits, []time.Duration{config.DiagnoseTimeout}) {
+		t.Fatalf("waited %v", runner.Waits)
+	}
+}
+
+func TestRequireHealthySbxRefusesADaemonFromAnotherRelease(t *testing.T) {
+	boxtest.StubBinaries(t)
+	report := diagnoseReport(t, versionCheck("fail", "client v0.55.0, daemon v0.54.0"))
+	err := project.RequireHealthySbx(answering(t, project.DiagnoseCommand, report))
+	wantError(t, err, "daemon v0.54.0")
 	wantError(t, err, "sbx daemon restart")
 }
 
-func TestRequireMatchingVersionsAcceptsADiagnoseThatAnsweredNothing(t *testing.T) {
+func TestRequireHealthySbxRefusesADiagnoseThatAnsweredNothing(t *testing.T) {
 	boxtest.StubBinaries(t)
-	if err := project.RequireMatchingVersions(answering(t, project.DiagnoseCommand, "")); err != nil {
+	// Empty output used to read as a pass, which is how a check that never ran went unnoticed.
+	err := project.RequireHealthySbx(answering(t, project.DiagnoseCommand, ""))
+	wantError(t, err, "no report box can read")
+}
+
+func TestRequireHealthySbxRefusesOutputThatIsNotADiagnoseReport(t *testing.T) {
+	boxtest.StubBinaries(t)
+	for _, printed := range []string{"not json", `{"summary": {}}`, `{"checks": ["not a check"]}`} {
+		err := project.RequireHealthySbx(answering(t, project.DiagnoseCommand, printed))
+		wantError(t, err, "no report box can read")
+	}
+}
+
+func TestRequireHealthySbxQuotesWhatSbxComplainedAboutInsteadOfAReport(t *testing.T) {
+	boxtest.StubBinaries(t)
+	runner := &boxtest.Runner{Answer: func([]string) system.Result {
+		return system.Result{Code: 1, Stderr: "error: unknown shorthand flag: 'o' in -o\nUsage:\n"}
+	}}
+	err := project.RequireHealthySbx(runner)
+	wantError(t, err, "sbx said: error: unknown shorthand flag: 'o' in -o")
+	// One line of someone else's output is a clue; the rest is sbx's usage, which box is not.
+	if strings.Contains(err.Error(), "Usage:") {
+		t.Fatalf("the refusal was:\n%s", err)
+	}
+}
+
+func TestRequireHealthySbxRefusesADiagnoseThatRanOutOfTime(t *testing.T) {
+	boxtest.StubBinaries(t)
+	// Timed kills what outlives the deadline, which is what a locked OS keychain leads to.
+	runner := &boxtest.Runner{Answer: func([]string) system.Result {
+		return system.Result{Code: system.NotRun}
+	}}
+	err := project.RequireHealthySbx(runner)
+	wantError(t, err, "did not answer within 20 seconds")
+	wantError(t, err, "OS keychain")
+}
+
+func TestRequireHealthySbxReadsAReportADiagnoseThatFailedStillPrinted(t *testing.T) {
+	boxtest.StubBinaries(t)
+	// diagnose exits non-zero while printing a report, for instance when no daemon is running.
+	report := diagnoseReport(t, map[string]string{"name": "Daemon", "status": "fail", "message": "not running"})
+	runner := &boxtest.Runner{Answer: func([]string) system.Result {
+		return system.Result{Code: 1, Stdout: report}
+	}}
+	if err := project.RequireHealthySbx(runner); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestRequireMatchingVersionsSkipsAMachineWithoutSbx(t *testing.T) {
+func TestRequireHealthySbxRefusesAnSbxThatIsNotAuthenticated(t *testing.T) {
+	boxtest.StubBinaries(t)
+	report := diagnoseReport(t, authenticationCheck("fail", "the OS keychain is locked"))
+	err := project.RequireHealthySbx(answering(t, project.DiagnoseCommand, report))
+	wantError(t, err, "the OS keychain is locked")
+	wantError(t, err, "sbx login")
+}
+
+func TestRequireHealthySbxAcceptsAnAuthenticationCheckThatPassedOrDidNotRun(t *testing.T) {
+	boxtest.StubBinaries(t)
+	reports := []string{
+		diagnoseReport(t, authenticationCheck("pass", "authenticated")),
+		diagnoseReport(t, authenticationCheck("skip", "")),
+		diagnoseReport(t, versionCheck("pass", "v0.55.0")),
+	}
+	for _, report := range reports {
+		if err := project.RequireHealthySbx(answering(t, project.DiagnoseCommand, report)); err != nil {
+			t.Errorf("%s was refused: %v", report, err)
+		}
+	}
+}
+
+func TestRequireHealthySbxReadsBothChecksFromOneDiagnose(t *testing.T) {
+	boxtest.StubBinaries(t)
+	runner := answering(t, project.DiagnoseCommand, healthy(t))
+	if err := project.RequireHealthySbx(runner); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.Commands) != 1 {
+		t.Fatalf("ran %v", runner.Commands)
+	}
+}
+
+func TestRequireHealthySbxSkipsAMachineWithoutSbx(t *testing.T) {
 	boxtest.EmptyPath(t)
 	runner := &boxtest.Runner{Answer: func([]string) system.Result {
 		t.Fatal("a machine without sbx must not be diagnosed")
 		return system.Result{}
 	}}
-	if err := project.RequireMatchingVersions(runner); err != nil {
+	if err := project.RequireHealthySbx(runner); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestParseFailedAuthenticationReturnsTheFailedCheckMessage(t *testing.T) {
+	report := diagnoseReport(t, authenticationCheck("fail", "not logged in"))
+	if got := project.ParseFailedAuthentication(report); got != "not logged in" {
+		t.Fatalf("said %q", got)
+	}
+}
+
+func TestParseFailedAuthenticationSaysSomethingWhenTheCheckSaysNothing(t *testing.T) {
+	if got := project.ParseFailedAuthentication(diagnoseReport(t, authenticationCheck("fail", ""))); got != "sbx did not say why" {
+		t.Fatalf("said %q", got)
 	}
 }
 

@@ -1,6 +1,8 @@
 // Package config turns flags and a project's .box files into the settings one run uses.
 package config
 
+import "time"
+
 // Everything box reads from a project lives in one directory, so a project has one box footprint.
 const (
 	BoxDir     = ".box"
@@ -138,5 +140,14 @@ var SbxMinimum = []int{0, 55, 0}
 // VersionMatchCheck is the sbx diagnose check comparing the CLI with the daemon it talks to.
 const VersionMatchCheck = "Version match"
 
+// AuthenticationCheck is the sbx diagnose check saying whether sbx has a login to create a sandbox with.
+const AuthenticationCheck = "Authentication"
+
+// DiagnoseTimeout bounds the one sbx call every command makes, which a locked OS keychain never returns from.
+const DiagnoseTimeout = 20 * time.Second
+
 // CheckPassed is what a diagnose check reports when what it looked at is as it should be.
 const CheckPassed = "pass"
+
+// CheckSkipped is what a diagnose check reports when there was nothing for it to look at.
+const CheckSkipped = "skip"

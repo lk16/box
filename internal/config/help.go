@@ -43,6 +43,19 @@ swapped into, which they have no flag for. Upgrade sbx, then try again.`
 The daemon keeps running across an sbx upgrade, so the old one keeps answering until it is
 restarted. Run sbx daemon restart, then try again.`
 
+	DiagnoseTimeoutHelp = `sbx diagnose did not answer within %d seconds, so box cannot tell whether
+sbx works at all. It is usually waiting on the OS keychain for the Docker login -- a locked login
+keyring on Linux, a locked Keychain on macOS -- or on a daemon that is stuck. Unlock the keychain,
+run sbx diagnose to see which check fails, then try again.`
+
+	DiagnoseUnreadableHelp = `sbx diagnose printed no report box can read, so box cannot tell whether
+sbx works at all, and a check that cannot run must not look like one that passed. Run sbx diagnose
+yourself to see what it says, then try again.%s`
+
+	NotAuthenticatedHelp = `sbx is not authenticated: %s.
+sbx needs the Docker login to create a sandbox, and it reads that from the OS keychain. Run
+sbx login, unlock the OS keychain if it is locked, then try again.`
+
 	SecretsFileHelp = `%s declares ` + SecretHosts + `, but ` + SecretsEnv + ` is not set.
 Set it up once:
   1. Write a file holding one NAME=value line per secret, e.g. ~/.secrets/box.env

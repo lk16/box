@@ -138,48 +138,96 @@ func RequireSupportedSbx(runner system.Runner) error {
 	return fail.Errorf(config.SbxTooOldHelp, ToVersion(found), ToVersion(config.SbxMinimum))
 }
 
-// DiagnoseCommand asks sbx for the JSON comparing the CLI with the daemon it talks to.
-var DiagnoseCommand = []string{"sbx", "diagnose", "-o", "json"}
+// DiagnoseCommand asks sbx for the JSON of every check it runs on this host.
+var DiagnoseCommand = []string{"sbx", "diagnose", "--json"}
+
+// diagnoseCheck is one of the checks sbx diagnose runs, and what it found.
+type diagnoseCheck struct {
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
 
 // diagnoseReport is the part of sbx diagnose's JSON box reads.
 type diagnoseReport struct {
-	Checks []struct {
-		Name    string `json:"name"`
-		Status  string `json:"status"`
-		Message string `json:"message"`
-	} `json:"checks"`
+	Checks []diagnoseCheck `json:"checks"`
 }
 
-// ParseVersionMismatch pulls a failed version check's message out of diagnose JSON, or nothing.
-func ParseVersionMismatch(printed string) string {
+// parseDiagnose reads sbx diagnose's report, or says sbx printed nothing box can read.
+func parseDiagnose(printed string) (diagnoseReport, bool) {
 	var report diagnoseReport
 	if err := json.Unmarshal([]byte(printed), &report); err != nil {
+		return report, false
+	}
+	// A report box can read lists the checks sbx ran, even where that list is empty.
+	return report, report.Checks != nil
+}
+
+// failedCheck quotes what one check found, or nothing where it passed, had nothing to look at or is absent.
+func failedCheck(printed, name, unexplained string) string {
+	report, readable := parseDiagnose(printed)
+	if !readable {
 		return ""
 	}
 	for _, check := range report.Checks {
-		if check.Name != config.VersionMatchCheck || check.Status == config.CheckPassed {
+		if check.Name != name || check.Status == config.CheckPassed || check.Status == config.CheckSkipped {
 			continue
 		}
 		if check.Message == "" {
-			return "sbx did not say which versions"
+			return unexplained
 		}
 		return check.Message
 	}
 	return ""
 }
 
-// RequireMatchingVersions refuses to run when the sbx CLI and its daemon come from different releases.
-func RequireMatchingVersions(runner system.Runner) error {
-	// No sbx means nothing to compare, and the commands that need it reject its absence themselves.
+// ParseVersionMismatch pulls a failed version check's message out of diagnose JSON, or nothing.
+func ParseVersionMismatch(printed string) string {
+	return failedCheck(printed, config.VersionMatchCheck, "sbx did not say which versions")
+}
+
+// ParseFailedAuthentication pulls a failed authentication check's message out of diagnose JSON, or nothing.
+func ParseFailedAuthentication(printed string) string {
+	return failedCheck(printed, config.AuthenticationCheck, "sbx did not say why")
+}
+
+// RequireHealthySbx reads one diagnose report, and refuses to run on what it says or on its absence.
+func RequireHealthySbx(runner system.Runner) error {
+	// No sbx means nothing to diagnose, and the commands that need it reject its absence themselves.
 	if !system.OnPath("sbx") {
 		return nil
 	}
-	// A daemon that is not running is no mismatch: sbx starts its own version when it needs one.
-	mismatch := ParseVersionMismatch(runner.Capture(DiagnoseCommand, nil).Stdout)
-	if mismatch == "" {
-		return nil
+	// A client waiting on the OS keychain for the Docker login never answers, so the wait is bounded.
+	result := runner.Timed(DiagnoseCommand, config.DiagnoseTimeout)
+	// A report that cannot be read is no evidence that anything passed, whatever sbx exited with.
+	if _, readable := parseDiagnose(result.Stdout); !readable {
+		return unreadableDiagnose(result)
 	}
-	return fail.Errorf(config.VersionMismatchHelp, mismatch)
+	if mismatch := ParseVersionMismatch(result.Stdout); mismatch != "" {
+		return fail.Errorf(config.VersionMismatchHelp, mismatch)
+	}
+	if refused := ParseFailedAuthentication(result.Stdout); refused != "" {
+		return fail.Errorf(config.NotAuthenticatedHelp, refused)
+	}
+	return nil
+}
+
+// unreadableDiagnose tells a deadline box ran out of from an sbx that answered something else.
+func unreadableDiagnose(result system.Result) error {
+	// Timed kills what outlives the deadline, and a killed command leaves no answer behind.
+	if result.Code == system.NotRun {
+		return fail.Errorf(config.DiagnoseTimeoutHelp, int(config.DiagnoseTimeout.Seconds()))
+	}
+	return fail.Errorf(config.DiagnoseUnreadableHelp, saidOnStderr(result.Stderr))
+}
+
+// saidOnStderr quotes sbx's first line of complaint, so output box cannot read still says something.
+func saidOnStderr(stderr string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(stderr), "\n")
+	if first == "" {
+		return ""
+	}
+	return "\nsbx said: " + first
 }
 
 // RequireConfigFile sends a project with no box setup at all to the command that writes one.

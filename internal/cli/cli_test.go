@@ -24,9 +24,28 @@ type fixture struct {
 	cli      cli.CLI
 }
 
+// healthyDiagnose is the report every box command reads before it does anything, as a working host prints it.
+const healthyDiagnose = `{"checks": [` +
+	`{"name": "Version match", "status": "pass", "message": "v0.55.0"},` +
+	`{"name": "Authentication", "status": "pass", "message": "authenticated"}]}`
+
+// diagnosedHealthy answers the diagnose every command makes for a fake with nothing to say about it.
+func diagnosedHealthy(answer func([]string) system.Result) func([]string) system.Result {
+	return func(arguments []string) system.Result {
+		var result system.Result
+		if answer != nil {
+			result = answer(arguments)
+		}
+		if slices.Contains(arguments, "diagnose") && result.Stdout == "" {
+			return system.Result{Stdout: healthyDiagnose}
+		}
+		return result
+	}
+}
+
 // newFixture builds a box whose sbx calls answer silently and whose update check finds nothing.
 func newFixture(answer func([]string) system.Result) *fixture {
-	runner := &boxtest.Runner{Answer: answer}
+	runner := &boxtest.Runner{Answer: diagnosedHealthy(answer)}
 	console := &boxtest.Console{}
 	download := &boxtest.Downloader{Body: []byte(`{"Version": "v0.1.0"}`)}
 	return &fixture{
